@@ -16,18 +16,33 @@ func Build1114(p Params, randHex func() string) *Config {
 		Servers: []Legacy1114DNSServer{
 			{Tag: "解析223555_469138946ba5fa", Address: "223.5.5.5"},
 			{Tag: "解析ALIDNS_469138946ba5fa", AddressResolver: "解析223555_469138946ba5fa", Address: "https://dns.alidns.com/dns-query"},
+			{Tag: "解析DOH_469138946ba5fa", AddressResolver: "解析223555_469138946ba5fa", Address: "https://doh.pub/dns-query"},
 			{Tag: "解析CLOUDFLAREDNS_469138946ba5fa", Detour: "代理_469138946ba5fa", AddressResolver: "解析223555_469138946ba5fa", Address: "https://cloudflare-dns.com/dns-query"},
+			{Tag: "解析GOOGLE_469138946ba5fa", Detour: "代理_469138946ba5fa", AddressResolver: "解析223555_469138946ba5fa", Address: "https://dns.google/dns-query"},
+			{Tag: "解析FAKEIP_469138946ba5fa", Address: "fakeip"},
 			{Tag: "dns_block", Address: "rcode://name_error"},
 		},
 		Rules: []Legacy1114DNSRule{
-			{RuleSet: "geosite-duolingo", Server: "解析CLOUDFLAREDNS_469138946ba5fa"},
+			// 等效于 1.12+ 的 route.default_domain_resolver（必须在 fakeip 规则之前）
+			{Outbound: "any", Server: "解析ALIDNS_469138946ba5fa"},
 			{RuleSet: []string{"geosite-category-ads-all", "megamori"}, Server: "dns_block", DisableCache: true},
 			{Domain: adDomainsAny(), Server: "dns_block", DisableCache: true},
-			{RuleSet: "category-ai-!cn", Server: "解析CLOUDFLAREDNS_469138946ba5fa"}, // 原为 geosite-openai → overseas-ai → category-ai-!cn
-			{RuleSet: []string{"geosite-private", "geoip-cn"}, Server: "解析ALIDNS_469138946ba5fa"},
+			{DomainSuffix: proxyDomainSuffixes, Server: "解析CLOUDFLAREDNS_469138946ba5fa"},
+			{RuleSet: []string{"geosite-private", "geosite-cn"}, Server: "解析ALIDNS_469138946ba5fa"},
+			{RuleSet: "geosite-duolingo", Server: "解析CLOUDFLAREDNS_469138946ba5fa"},
+			{RuleSet: "category-ai-!cn", Server: "解析CLOUDFLAREDNS_469138946ba5fa"},
 			{RuleSet: "geosite-geolocation-!cn", Server: "解析CLOUDFLAREDNS_469138946ba5fa"},
+			{QueryType: []string{"A", "AAAA"}, Server: "解析FAKEIP_469138946ba5fa"},
 		},
-		Final: "解析CLOUDFLAREDNS_469138946ba5fa", IndependentCache: true,
+		Final:          "解析CLOUDFLAREDNS_469138946ba5fa",
+		Strategy:       "prefer_ipv4",
+		ReverseMapping: true,
+		CacheCapacity:  4096,
+		FakeIP: &Legacy1114FakeIP{
+			Enabled:    true,
+			Inet4Range: "198.18.0.0/15",
+			Inet6Range: "fc00::/18",
+		},
 	}
 
 	inbounds := []any{
@@ -56,7 +71,7 @@ func Build1114(p Params, randHex func() string) *Config {
 			// 没有 default_domain_resolver / default_http_client，这两个 1.11.4 时代还不存在
 		},
 		Experimental: Experimental{
-			CacheFile: CacheFile{Enabled: true, Path: "sing-box-cache.db", StoreRDRC: true},
+			CacheFile: CacheFile{Enabled: true, Path: "sing-box-cache.db", StoreRDRC: true, StoreFakeIP: true},
 			ClashAPI: ClashAPI{ExternalController: "127.0.0.1:9999", ExternalUI: "ui",
 				ExternalUIDownloadURL:    "https://github.com/Zephyruso/zashboard/releases/latest/download/dist.zip",
 				ExternalUIDownloadDetour: "代理_469138946ba5fa"},

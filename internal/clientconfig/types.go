@@ -61,6 +61,7 @@ type DNSRule struct {
 	Server        string   `json:"server,omitempty"`
 	RuleSet       any      `json:"rule_set,omitempty"`
 	Domain        []string `json:"domain,omitempty"`
+	DomainSuffix  []string `json:"domain_suffix,omitempty"`
 	QueryType     []string `json:"query_type,omitempty"`
 	MatchResponse bool     `json:"match_response,omitempty"`
 	ResponseRcode string   `json:"response_rcode,omitempty"`

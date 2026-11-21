@@ -12,15 +12,28 @@ type Legacy1114DNSServer struct {
 }
 
 type Legacy1114DNSRule struct {
+	Outbound     string   `json:"outbound,omitempty"`
 	RuleSet      any      `json:"rule_set,omitempty"`
 	Domain       []string `json:"domain,omitempty"`
+	DomainSuffix []string `json:"domain_suffix,omitempty"`
+	QueryType    []string `json:"query_type,omitempty"`
 	Server       string   `json:"server,omitempty"`
 	DisableCache bool     `json:"disable_cache,omitempty"`
+}
+
+type Legacy1114FakeIP struct {
+	Enabled    bool   `json:"enabled"`
+	Inet4Range string `json:"inet4_range"`
+	Inet6Range string `json:"inet6_range"`
 }
 
 type Legacy1114DNS struct {
 	Servers          []Legacy1114DNSServer `json:"servers"`
 	Rules            []Legacy1114DNSRule   `json:"rules"`
 	Final            string                `json:"final"`
-	IndependentCache bool                  `json:"independent_cache"`
+	Strategy         string                `json:"strategy,omitempty"`
+	ReverseMapping   bool                  `json:"reverse_mapping,omitempty"`
+	IndependentCache bool                  `json:"independent_cache,omitempty"`
+	CacheCapacity    int                   `json:"cache_capacity,omitempty"`
+	FakeIP           *Legacy1114FakeIP     `json:"fakeip,omitempty"`
 }
