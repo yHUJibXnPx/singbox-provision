@@ -14,9 +14,9 @@ func Build1114(p Params, randHex func() string) *Config {
 
 	dns := Legacy1114DNS{
 		Servers: []Legacy1114DNSServer{
-			{Tag: "解析223555_469138946ba5fa", Address: "223.5.5.5"},
-			{Tag: "解析ALIDNS_469138946ba5fa", AddressResolver: "解析223555_469138946ba5fa", Address: "https://dns.alidns.com/dns-query"},
-			{Tag: "解析DOH_469138946ba5fa", AddressResolver: "解析223555_469138946ba5fa", Address: "https://doh.pub/dns-query"},
+			{Tag: "解析223555_469138946ba5fa", Detour: "直连_469138946ba5fa", Address: "223.5.5.5"},
+			{Tag: "解析ALIDNS_469138946ba5fa", Detour: "直连_469138946ba5fa", AddressResolver: "解析223555_469138946ba5fa", Address: "https://dns.alidns.com/dns-query"},
+			{Tag: "解析DOH_469138946ba5fa", Detour: "直连_469138946ba5fa", AddressResolver: "解析223555_469138946ba5fa", Address: "https://doh.pub/dns-query"},
 			{Tag: "解析CLOUDFLAREDNS_469138946ba5fa", Detour: "代理_469138946ba5fa", AddressResolver: "解析223555_469138946ba5fa", Address: "https://cloudflare-dns.com/dns-query"},
 			{Tag: "解析GOOGLE_469138946ba5fa", Detour: "代理_469138946ba5fa", AddressResolver: "解析223555_469138946ba5fa", Address: "https://dns.google/dns-query"},
 			{Tag: "解析FAKEIP_469138946ba5fa", Address: "fakeip"},

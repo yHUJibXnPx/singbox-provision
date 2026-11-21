@@ -80,7 +80,7 @@ func buildRouteRules(includePrivateRule bool) []RouteRule {
 		{Port: 53, Action: "hijack-dns"},
 		{Inbound: []string{"混合入站_469138946ba5fa", "TUN入站_469138946ba5fa"}, Action: "sniff"},
 		{DomainSuffix: proxyDomainSuffixes, Outbound: "自动_469138946ba5fa"},
-		{Port: []int{25, 110, 143, 465, 587, 993, 995}, Outbound: "自动_469138946ba5fa"},
+		{Port: []int{25, 110, 143, 465, 587, 993, 994, 995}, Outbound: "自动_469138946ba5fa"},
 		{PackageName: []string{"com.duolingo"}, Outbound: "自动_469138946ba5fa"},
 		{RuleSet: "geosite-duolingo", Outbound: "自动_469138946ba5fa"},
 		{ProcessName: []string{"sing-box.exe", "sing-box", "io.nekohasekai.sfa"}, Outbound: "直连_469138946ba5fa"},
@@ -165,7 +165,7 @@ func BuildLatest(p Params, opt LatestOptions, randHex func() string) *Config {
 			Final:                 "代理_469138946ba5fa",
 			AutoDetectInterface:   true,
 			DefaultDomainResolver: "解析ALIDNS_469138946ba5fa",
-			DefaultHTTPClient:     "全局HTTP客户端路由DEFAULT",
+			DefaultHTTPClient:     "全局HTTP客户端路由代理",
 		},
 		Experimental: Experimental{
 			CacheFile: CacheFile{Enabled: true, Path: "sing-box-cache.db", StoreFakeIP: true, StoreDNS: true},
