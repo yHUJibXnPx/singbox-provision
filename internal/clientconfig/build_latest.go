@@ -36,12 +36,12 @@ func buildLatestDNS() DNSConfig {
 			{RuleSet: []string{"geosite-category-ads-all", "megamori"}, Action: "predefined", Rcode: "NXDOMAIN"},
 			{Domain: adDomainsAny(), Action: "predefined", Rcode: "NXDOMAIN"},
 			// 放在 geosite-cn 之前，避免 umeng.com / m.taobao.com 被国内 DNS 抢走
-			{DomainSuffix: proxyDomainSuffixes, Server: "解析CLOUDFLAREDNS_469138946ba5fa"},
+			{DomainSuffix: proxyDomainSuffixes, QueryType: []string{"A", "AAAA"}, Server: "解析FAKEIP_469138946ba5fa"},
 			{RuleSet: []string{"geosite-private", "geosite-cn"}, Server: "解析ALIDNS_469138946ba5fa"},
+			{QueryType: []string{"A", "AAAA"}, Server: "解析FAKEIP_469138946ba5fa"},
 			{RuleSet: "geosite-duolingo", Server: "解析CLOUDFLAREDNS_469138946ba5fa"},
 			{RuleSet: "category-ai-!cn", Server: "解析CLOUDFLAREDNS_469138946ba5fa"},
 			{RuleSet: "geosite-geolocation-!cn", Server: "解析CLOUDFLAREDNS_469138946ba5fa"},
-			{QueryType: []string{"A", "AAAA"}, Server: "解析FAKEIP_469138946ba5fa"},
 		},
 		Final: "解析CLOUDFLAREDNS_469138946ba5fa", Strategy: "prefer_ipv4",
 		ReverseMapping: true, CacheCapacity: 4096,
@@ -76,9 +76,9 @@ func buildRouteRules(includePrivateRule bool) []RouteRule {
 		// 直接判给了 geoip-cn 走直连，超时）。原脚本端口列表里的 994
 		// 不是任何标准邮件协议端口，查证据大概率是 587（SMTP 提交端口，
 		// 现代邮件客户端发信最常用的端口）的笔误，这里换回了 587。
+		{Inbound: []string{"混合入站_469138946ba5fa", "TUN入站_469138946ba5fa"}, Action: "sniff"},
 		{Protocol: "dns", Action: "hijack-dns"},
 		{Port: 53, Action: "hijack-dns"},
-		{Inbound: []string{"混合入站_469138946ba5fa", "TUN入站_469138946ba5fa"}, Action: "sniff"},
 		{DomainSuffix: proxyDomainSuffixes, Outbound: "自动_469138946ba5fa"},
 		{Port: []int{25, 110, 143, 465, 587, 993, 994, 995}, Outbound: "自动_469138946ba5fa"},
 		{PackageName: []string{"com.duolingo"}, Outbound: "自动_469138946ba5fa"},
