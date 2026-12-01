@@ -29,6 +29,7 @@ func Build1114(p Params, randHex func() string) *Config {
 			{Domain: adDomainsAny(), Server: "dns_block", DisableCache: true},
 			{DomainSuffix: proxyDomainSuffixes, QueryType: []string{"A", "AAAA"}, Server: "解析FAKEIP_469138946ba5fa"},
 			{RuleSet: []string{"geosite-private", "geosite-cn"}, Server: "解析ALIDNS_469138946ba5fa"},
+			{DomainSuffix: proxyDomainSuffixesSteam, Server: "解析CLOUDFLAREDNS_469138946ba5fa"},
 			{QueryType: []string{"A", "AAAA"}, Server: "解析FAKEIP_469138946ba5fa"},
 			{RuleSet: "geosite-duolingo", Server: "解析CLOUDFLAREDNS_469138946ba5fa"},
 			{RuleSet: "category-ai-!cn", Server: "解析CLOUDFLAREDNS_469138946ba5fa"},

@@ -17,6 +17,11 @@ var proxyDomainSuffixes = []string{
 	"kandeshu.com", "flurry.com", "umeng.com", "m.taobao.com",
 	"xn--tlqu4rt97b3jfmwiqta.com",
 }
+var proxyDomainSuffixesSteam = []string{
+	"steamcontent.com", "steampowered.com", "steamcommunity.com",
+    "steamstatic.com", "steamserver.net", "steamchina.com",
+    "valvesoftware.com",
+}
 func adDomainsAny() []string { return sbconfig.AdDomains }
 
 // buildLatestDNS 对应 gen_client() 里 _D_DNS 的"最新版本"分支。
@@ -38,6 +43,7 @@ func buildLatestDNS() DNSConfig {
 			// 放在 geosite-cn 之前，避免 umeng.com / m.taobao.com 被国内 DNS 抢走
 			{DomainSuffix: proxyDomainSuffixes, QueryType: []string{"A", "AAAA"}, Server: "解析FAKEIP_469138946ba5fa"},
 			{RuleSet: []string{"geosite-private", "geosite-cn"}, Server: "解析ALIDNS_469138946ba5fa"},
+			{DomainSuffix: proxyDomainSuffixesSteam, Server: "解析CLOUDFLAREDNS_469138946ba5fa"},
 			{QueryType: []string{"A", "AAAA"}, Server: "解析FAKEIP_469138946ba5fa"},
 			{RuleSet: "geosite-duolingo", Server: "解析CLOUDFLAREDNS_469138946ba5fa"},
 			{RuleSet: "category-ai-!cn", Server: "解析CLOUDFLAREDNS_469138946ba5fa"},
@@ -94,6 +100,7 @@ func buildRouteRules(includePrivateRule bool) []RouteRule {
 	rules = append(rules,
 		RouteRule{RuleSet: "geosite-cn", Outbound: "直连_469138946ba5fa"},
 		RouteRule{RuleSet: "geoip-cn", Outbound: "直连_469138946ba5fa"},
+        RouteRule{IPCidr: []string{"::/0"}, Action: "reject"},
 		RouteRule{RuleSet: "category-ai-!cn", Outbound: "智能_469138946ba5fa"},
 		RouteRule{RuleSet: "geosite-geolocation-!cn", Outbound: "代理_469138946ba5fa"},
 	)
