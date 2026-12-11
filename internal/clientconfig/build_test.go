@@ -66,7 +66,7 @@ func mustValidJSON(t *testing.T, label string, v any) {
 
 func TestBuildLatest_ProducesValidJSON(t *testing.T) {
 	p := minimalParams()
-	cfg := BuildLatest(p, LatestOptions{IncludeCF: false, IncludePrivateRule: true, IncludeAnyTLS: true}, func() string { return "x" })
+	cfg := BuildLatest(p, LatestOptions{Profile: ProfileFull, IncludeAnyTLS: true}, func() string { return "x" })
 	mustValidJSON(t, "BuildLatest", cfg)
 }
 
@@ -80,7 +80,7 @@ func TestBuildLatest_ProducesValidJSON(t *testing.T) {
 // "完全没配置 CF 隧道就干脆不生成任何 CF 节点"的判断，等做那部分时再决定。
 func TestBuildLatest_EmptyCFParamsOnlyDropsConditionalNodes(t *testing.T) {
 	p := minimalParams() // CF 留空
-	cfg := BuildLatest(p, LatestOptions{IncludeCF: true, IncludeAnyTLS: true}, func() string { return "x" })
+	cfg := BuildLatest(p, LatestOptions{Profile: ProfileFull, IncludeAnyTLS: true}, func() string { return "x" })
 
 	var cfTags []string
 	for _, ob := range cfg.Outbounds {
@@ -109,7 +109,7 @@ func TestBuild1114_ProducesValidJSON(t *testing.T) {
 
 func TestBuildLatest_OpenWrtHasInterfaceName(t *testing.T) {
 	p := minimalParams()
-	cfg := BuildLatest(p, LatestOptions{TUNInterfaceName: "tun0", IncludeAnyTLS: true}, func() string { return "x" })
+	cfg := BuildLatest(p, LatestOptions{Profile: ProfileGateway, IncludeAnyTLS: true}, func() string { return "x" })
 	tun, ok := cfg.Inbounds[1].(TunInbound)
 	if !ok {
 		t.Fatalf("第二个 inbound 应该是 TunInbound，实际是 %T", cfg.Inbounds[1])
@@ -149,5 +149,54 @@ func TestBuild1114_TUNStackStillSet(t *testing.T) {
 	tun := cfg.Inbounds[1].(TunInbound)
 	if tun.Stack != "system" {
 		t.Fatalf("1.11.4 变体的 TUN 应该保留 stack=system，实际 %q", tun.Stack)
+	}
+}
+
+// TestBuildLatest_GatewayProfileDropsAdsAndDuolingo 固定 OpenWrt 网关版的
+// 瘦身约定：不带广告规则集（megamori 约 2MB，是内存大头）、duolingo、
+// package_name 规则；其余分流所需的规则集必须还在，且每个被引用的
+// rule_set 都必须有定义（否则 sing-box 启动直接报错）。
+func TestBuildLatest_GatewayProfileDropsAdsAndDuolingo(t *testing.T) {
+	p := minimalParams()
+	gw := BuildLatest(p, LatestOptions{Profile: ProfileGateway, IncludeAnyTLS: true}, func() string { return "x" })
+	full := BuildLatest(p, LatestOptions{Profile: ProfileFull, IncludeAnyTLS: true}, func() string { return "x" })
+
+	tags := func(c *Config) map[string]bool {
+		m := map[string]bool{}
+		for _, rs := range c.Route.RuleSet {
+			m[rs.Tag] = true
+		}
+		return m
+	}
+	g, f := tags(gw), tags(full)
+	for _, banned := range []string{"megamori", "geosite-category-ads-all", "geosite-duolingo"} {
+		if g[banned] {
+			t.Fatalf("网关版不该带规则集 %s", banned)
+		}
+		if !f[banned] {
+			t.Fatalf("完整版必须保留规则集 %s", banned)
+		}
+	}
+	for _, need := range []string{"geoip-cn", "geosite-cn", "geosite-private", "geosite-geolocation-!cn", "category-ai-!cn"} {
+		if !g[need] {
+			t.Fatalf("网关版缺少必需规则集 %s", need)
+		}
+	}
+
+	b, _ := json.Marshal(gw)
+	js := string(b)
+	for _, banned := range []string{"megamori", "geosite-category-ads-all", "geosite-duolingo", "com.duolingo"} {
+		if strings.Contains(js, banned) {
+			t.Fatalf("网关版配置里不该再出现 %s", banned)
+		}
+	}
+	// 每个被 route / dns 规则引用的 rule_set 都必须有定义
+	for _, ref := range []string{"geosite-cn", "geoip-cn", "geosite-private", "category-ai-!cn", "geosite-geolocation-!cn"} {
+		if !g[ref] {
+			t.Fatalf("规则引用了未定义的 rule_set %s", ref)
+		}
+	}
+	if gw.Inbounds == nil || !strings.Contains(js, `"interface_name":"tun0"`) {
+		t.Fatalf("网关版 TUN 应固定叫 tun0")
 	}
 }

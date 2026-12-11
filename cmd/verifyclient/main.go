@@ -170,7 +170,7 @@ func main() {
 	}
 
 	latest := clientconfig.BuildLatest(p, clientconfig.LatestOptions{
-		IncludeCF: true, IncludePrivateRule: true, IncludeAnyTLS: true, MixedListen: "0.0.0.0",
+		Profile: clientconfig.ProfileFull, IncludeAnyTLS: true, MixedListen: "0.0.0.0",
 	}, nextSuffix)
 	clientconfig.ApplyClassification(latest)
 	writeConfig("generated_client.json", latest)
@@ -178,7 +178,7 @@ func main() {
 	// OpenWrt 用同一批 UUID/密码/端口（因为都是同一次运行产出的三份文件），
 	// 但没有 CF 节点，所以不消耗 nextSuffix。
 	openwrt := clientconfig.BuildLatest(p, clientconfig.LatestOptions{
-		TUNInterfaceName: "tun0", IncludeCF: false, IncludePrivateRule: false, IncludeAnyTLS: true,
+		Profile: clientconfig.ProfileGateway, IncludeAnyTLS: true,
 	}, nextSuffix)
 	clientconfig.ApplyClassification(openwrt)
 	writeConfig("generated_client_openwrt.json", openwrt)

@@ -214,13 +214,13 @@ func main() {
 
 	randHex := func() string { return stripDashes(randgen.NewUUID()) }
 	latestCfg := clientconfig.BuildLatest(clientParams, clientconfig.LatestOptions{
-		IncludeCF: true, IncludePrivateRule: true, IncludeAnyTLS: true, MixedListen: "0.0.0.0",
+		Profile: clientconfig.ProfileFull, IncludeAnyTLS: true, MixedListen: "0.0.0.0",
 	}, randHex)
 	clientconfig.ApplyClassification(latestCfg)
 	must(writeJSON(filepath.Join(o.workDir, "client.json"), latestCfg))
 
 	openwrtCfg := clientconfig.BuildLatest(clientParams, clientconfig.LatestOptions{
-		TUNInterfaceName: "tun0", IncludeAnyTLS: true,
+		Profile: clientconfig.ProfileGateway, IncludeAnyTLS: true,
 	}, randHex)
 	clientconfig.ApplyClassification(openwrtCfg)
 	must(writeJSON(filepath.Join(o.workDir, "client_openwrt_sing-box.json"), openwrtCfg))

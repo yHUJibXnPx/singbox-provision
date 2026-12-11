@@ -65,7 +65,7 @@ func Build1114(p Params, randHex func() string) *Config {
 		Inbounds:    inbounds,
 		Outbounds:   outbounds,
 		Route: RouteConfig{
-			Rules:               buildRouteRules(true), // 1.11.4 也带 geosite-private 直连规则
+			Rules:               buildRouteRules(ProfileFull), // 1.11.4 也带 geosite-private 直连规则
 			RuleSet:             legacy1114RouteRuleSets(),
 			Final:               "代理_469138946ba5fa",
 			AutoDetectInterface: true,

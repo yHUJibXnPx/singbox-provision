@@ -137,30 +137,38 @@ func cfNodeTable(p CFParams) []cfNodeSpec {
 // 和 build_1114.go 里对应位置的注释。规则内容本身（爬哪些域名）由该规则集
 // 上游仓库维护，这里只负责引用哪个规则集、指向哪个出站，不对规则集内容
 // 本身做任何审核或背书。
-func latestRouteRuleSets() []sbconfig.RuleSet {
+func latestRouteRuleSets(prof Profile) []sbconfig.RuleSet {
 	mk := func(tag, url string) sbconfig.RuleSet {
 		return sbconfig.RuleSet{Type: "remote", Tag: tag, Format: "binary", URL: url,
 			HTTPClient: "全局HTTP客户端路由代理", UpdateInterval: "24h0m0s"}
 	}
 	const base = "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/"
 	const baseSite = "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/"
-	return []sbconfig.RuleSet{
+	rs := []sbconfig.RuleSet{
 		mk("geoip-cn", base+"geoip-cn.srs"),
 		mk("geosite-private", baseSite+"geosite-private.srs"),
 		mk("geosite-cn", baseSite+"geosite-cn.srs"),
 		mk("geosite-geolocation-!cn", baseSite+"geosite-geolocation-!cn.srs"),
-		mk("geosite-category-ads-all", baseSite+"geosite-category-ads-all.srs"),
-		mk("megamori", "https://raw.githubusercontent.com/neomikanagi/megamori/main/megamori.srs"),
-		mk("category-ai-!cn", "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/category-ai-!cn.srs"),
-		mk("geosite-duolingo", "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/duolingo.srs"),
 	}
+	// 广告规则集：megamori 编译后约 2MB，是网关版内存的大头，网关版不带。
+	if prof.WithAds() {
+		rs = append(rs,
+			mk("geosite-category-ads-all", baseSite+"geosite-category-ads-all.srs"),
+			mk("megamori", "https://raw.githubusercontent.com/neomikanagi/megamori/main/megamori.srs"),
+		)
+	}
+	rs = append(rs, mk("category-ai-!cn", "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/category-ai-!cn.srs"))
+	if prof.WithDuolingo() {
+		rs = append(rs, mk("geosite-duolingo", "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/sing/geo/geosite/duolingo.srs"))
+	}
+	return rs
 }
 
 // legacy1114RouteRuleSets 对应 _ROUTE_RULESETS_1114：跟上面几乎一样，
 // 差别只是用 download_detour 而不是 http_client 去指定下载走哪个出站
 // （1.11.4 时代 sing-box 的 rule_set 还不支持通过具名 http_client 下载）。
 func legacy1114RouteRuleSets() []sbconfig.RuleSet {
-	rs := latestRouteRuleSets()
+	rs := latestRouteRuleSets(ProfileFull) // 1.11.4 永远是完整版
 	out := make([]sbconfig.RuleSet, len(rs))
 	for i, r := range rs {
 		r.HTTPClient = ""

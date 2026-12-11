@@ -2,15 +2,15 @@ package clientconfig
 
 import "singboxprovision/internal/sbconfig"
 
-// LatestOptions 控制 client.json 和 OpenWrt 变体之间那 5 处差异
-// （原脚本 gen_client() 的 6 个参数，除了输出文件名）。
+// LatestOptions 控制最新版客户端配置的生成。client.json 和 OpenWrt 的
+// 差异（CF 节点、private 规则、TUN 名字、广告、duolingo）全部由 Profile
+// 决定，不再各自一个布尔值。
 type LatestOptions struct {
-	TUNInterfaceName   string // OpenWrt 传 "tun0"，client.json 传空
-	MixedListen        string // client.json/1.11.4 用 "0.0.0.0"；这里两个最新版本都用 "0.0.0.0"
-	IncludeCF          bool   // 是否拼入 CF 隧道出站节点（client.json 是，OpenWrt 否）
-	IncludePrivateRule bool   // 是否加 geosite-private 直连规则（client.json 是，OpenWrt 否）
-	IncludeAnyTLS      bool   // 是否包含 AnyTLS 出站（两个最新版本都是 true）
+	Profile       Profile
+	MixedListen   string // client.json/1.11.4 用 "0.0.0.0"；这里两个最新版本都用 "0.0.0.0"
+	IncludeAnyTLS bool   // 是否包含 AnyTLS 出站（两个最新版本都是 true）
 }
+
 // 抽成包级变量，route 和 dns 共用一份（build_1114.go 也会直接引用它）
 var proxyDomainSuffixes = []string{
 	"i5stuw.com", "olddriverapp.com", "4listenapp.com", "66img.cc",
@@ -25,7 +25,7 @@ var proxyDomainSuffixesSteam = []string{
 func adDomainsAny() []string { return sbconfig.AdDomains }
 
 // buildLatestDNS 对应 gen_client() 里 _D_DNS 的"最新版本"分支。
-func buildLatestDNS() DNSConfig {
+func buildLatestDNS(prof Profile) DNSConfig {
 	return DNSConfig{
 		Servers: []DNSServer{
 			{Type: "hosts", Tag: "解析HOSTS_469138946ba5fa", Predefined: clientDNSHostsPredefined},
@@ -35,30 +35,46 @@ func buildLatestDNS() DNSConfig {
 			{Type: "https", Tag: "解析GOOGLE_469138946ba5fa", Detour: "代理_469138946ba5fa", DomainResolver: "解析HOSTS_469138946ba5fa", Server: "dns.google", Path: "/dns-query"},
 			{Type: "fakeip", Tag: "解析FAKEIP_469138946ba5fa", Inet4Range: "198.18.0.0/15", Inet6Range: "fc00::/18"},
 		},
-		Rules: []DNSRule{
-			{Action: "evaluate", Server: "解析HOSTS_469138946ba5fa"},
-			{MatchResponse: true, ResponseRcode: "NOERROR", Action: "respond"},
-			{RuleSet: []string{"geosite-category-ads-all", "megamori"}, Action: "predefined", Rcode: "NXDOMAIN"},
-			{Domain: adDomainsAny(), Action: "predefined", Rcode: "NXDOMAIN"},
-			// 放在 geosite-cn 之前，避免 umeng.com / m.taobao.com 被国内 DNS 抢走
-			{DomainSuffix: proxyDomainSuffixes, QueryType: []string{"A", "AAAA"}, Server: "解析FAKEIP_469138946ba5fa"},
-			{RuleSet: []string{"geosite-private", "geosite-cn"}, Server: "解析ALIDNS_469138946ba5fa"},
-			{DomainSuffix: proxyDomainSuffixesSteam, Server: "解析CLOUDFLAREDNS_469138946ba5fa"},
-			{QueryType: []string{"A", "AAAA"}, Server: "解析FAKEIP_469138946ba5fa"},
-			{RuleSet: "geosite-duolingo", Server: "解析CLOUDFLAREDNS_469138946ba5fa"},
-			{RuleSet: "category-ai-!cn", Server: "解析CLOUDFLAREDNS_469138946ba5fa"},
-			{RuleSet: "geosite-geolocation-!cn", Server: "解析CLOUDFLAREDNS_469138946ba5fa"},
-		},
+		Rules: latestDNSRules(prof),
 		Final: "解析CLOUDFLAREDNS_469138946ba5fa", Strategy: "prefer_ipv4",
 		ReverseMapping: true, CacheCapacity: 4096,
 	}
+}
+
+// latestDNSRules 按 Profile 拼 DNS 规则：网关版没有广告规则和 duolingo。
+func latestDNSRules(prof Profile) []DNSRule {
+	rules := []DNSRule{
+		{Action: "evaluate", Server: "解析HOSTS_469138946ba5fa"},
+		{MatchResponse: true, ResponseRcode: "NOERROR", Action: "respond"},
+	}
+	if prof.WithAds() {
+		rules = append(rules,
+			DNSRule{RuleSet: []string{"geosite-category-ads-all", "megamori"}, Action: "predefined", Rcode: "NXDOMAIN"},
+			DNSRule{Domain: adDomainsAny(), Action: "predefined", Rcode: "NXDOMAIN"},
+		)
+	}
+	rules = append(rules,
+		// 放在 geosite-cn 之前，避免 umeng.com / m.taobao.com 被国内 DNS 抢走
+		DNSRule{DomainSuffix: proxyDomainSuffixes, QueryType: []string{"A", "AAAA"}, Server: "解析FAKEIP_469138946ba5fa"},
+		DNSRule{RuleSet: []string{"geosite-private", "geosite-cn"}, Server: "解析ALIDNS_469138946ba5fa"},
+		DNSRule{DomainSuffix: proxyDomainSuffixesSteam, Server: "解析CLOUDFLAREDNS_469138946ba5fa"},
+		DNSRule{QueryType: []string{"A", "AAAA"}, Server: "解析FAKEIP_469138946ba5fa"},
+	)
+	if prof.WithDuolingo() {
+		rules = append(rules, DNSRule{RuleSet: "geosite-duolingo", Server: "解析CLOUDFLAREDNS_469138946ba5fa"})
+	}
+	rules = append(rules,
+		DNSRule{RuleSet: "category-ai-!cn", Server: "解析CLOUDFLAREDNS_469138946ba5fa"},
+		DNSRule{RuleSet: "geosite-geolocation-!cn", Server: "解析CLOUDFLAREDNS_469138946ba5fa"},
+	)
+	return rules
 }
 
 func buildLatestInbounds(opt LatestOptions) []any {
 	return []any{
 		MixedInbound{Type: "mixed", Tag: "混合入站_469138946ba5fa", Listen: "0.0.0.0", ListenPort: 7890},
 		TunInbound{
-			Type: "tun", Tag: "TUN入站_469138946ba5fa", InterfaceName: opt.TUNInterfaceName,
+			Type: "tun", Tag: "TUN入站_469138946ba5fa", InterfaceName: opt.Profile.TUNName(),
 			AutoRoute: true, StrictRoute: false,
 			Address:                []string{"172.19.0.1/30", "fdfe:dcba:9876::1/126"},
 			Platform:               TunPlatform{HTTPProxy: HTTPProxyPlatform{Enabled: true, Server: "0.0.0.0", ServerPort: 7890}},
@@ -69,9 +85,8 @@ func buildLatestInbounds(opt LatestOptions) []any {
 
 // buildRouteRules 对应 gen_client() 里 route.rules 数组；latest 和 1.11.4
 // 两个变体的路由规则其实是一样的（只有 rule_set schema 版本、DNS、
-// experimental 不同），所以两边共用这一个函数，只有 includePrivateRule
-// 这一处会变。
-func buildRouteRules(includePrivateRule bool) []RouteRule {
+// experimental 不同），所以两边共用这一个函数，差异全部由 Profile 决定。
+func buildRouteRules(prof Profile) []RouteRule {
 	rules := []RouteRule{
 		// 邮件协议端口（IMAP/POP3/SMTP）走代理，只按端口匹配，不带
 		// domain_suffix/ip_cidr——这两个字段以前是 AND 关系强制同时满足：
@@ -87,20 +102,29 @@ func buildRouteRules(includePrivateRule bool) []RouteRule {
 		{Port: 53, Action: "hijack-dns"},
 		{DomainSuffix: proxyDomainSuffixes, Outbound: "自动_469138946ba5fa"},
 		{Port: []int{25, 110, 143, 465, 587, 993, 994, 995}, Outbound: "自动_469138946ba5fa"},
-		{PackageName: []string{"com.duolingo"}, Outbound: "自动_469138946ba5fa"},
-		{RuleSet: "geosite-duolingo", Outbound: "自动_469138946ba5fa"},
-		{ProcessName: []string{"sing-box.exe", "sing-box", "io.nekohasekai.sfa"}, Outbound: "直连_469138946ba5fa"},
-		{RuleSet: []string{"geosite-category-ads-all", "megamori"}, Action: "reject"},
-		{Domain: adDomainsAny(), Action: "reject"},
-		{IPIsPrivate: true, Outbound: "直连_469138946ba5fa"},
 	}
-	if includePrivateRule {
+	if prof.WithDuolingo() {
+		rules = append(rules,
+			// package_name 只对 Android 客户端有意义，网关版没有
+			RouteRule{PackageName: []string{"com.duolingo"}, Outbound: "自动_469138946ba5fa"},
+			RouteRule{RuleSet: "geosite-duolingo", Outbound: "自动_469138946ba5fa"},
+		)
+	}
+	rules = append(rules, RouteRule{ProcessName: []string{"sing-box.exe", "sing-box", "io.nekohasekai.sfa"}, Outbound: "直连_469138946ba5fa"})
+	if prof.WithAds() {
+		rules = append(rules,
+			RouteRule{RuleSet: []string{"geosite-category-ads-all", "megamori"}, Action: "reject"},
+			RouteRule{Domain: adDomainsAny(), Action: "reject"},
+		)
+	}
+	rules = append(rules, RouteRule{IPIsPrivate: true, Outbound: "直连_469138946ba5fa"})
+	if prof.WithPrivateRule() {
 		rules = append(rules, RouteRule{RuleSet: "geosite-private", Outbound: "直连_469138946ba5fa"})
 	}
 	rules = append(rules,
 		RouteRule{RuleSet: "geosite-cn", Outbound: "直连_469138946ba5fa"},
 		RouteRule{RuleSet: "geoip-cn", Outbound: "直连_469138946ba5fa"},
-        RouteRule{IPCidr: []string{"::/0"}, Action: "reject"},
+		RouteRule{IPCidr: []string{"::/0"}, Action: "reject"},
 		RouteRule{RuleSet: "category-ai-!cn", Outbound: "智能_469138946ba5fa"},
 		RouteRule{RuleSet: "geosite-geolocation-!cn", Outbound: "代理_469138946ba5fa"},
 	)
@@ -142,7 +166,7 @@ func groupOutbounds(p Params, includeAnyTLS bool, autoManualExtra []string) []Ou
 func BuildLatest(p Params, opt LatestOptions, randHex func() string) *Config {
 	var cfObs []Outbound
 	var cfTags []string
-	if opt.IncludeCF {
+	if opt.Profile.WithCF() {
 		cfObs, cfTags = cfOutbounds(p, randHex)
 	}
 
@@ -156,7 +180,7 @@ func BuildLatest(p Params, opt LatestOptions, randHex func() string) *Config {
 
 	return &Config{
 		Log: LogConfig{Level: "warn", Timestamp: true},
-		DNS: buildLatestDNS(),
+		DNS: buildLatestDNS(opt.Profile),
 		NTP: NTPConfig{Enabled: true, Interval: "30m0s", Server: "ntp.aliyun.com", ServerPort: 123},
 		HTTPClients: []sbconfig.HTTPClient{
 			{Tag: "全局HTTP客户端路由DEFAULT"},
@@ -167,8 +191,8 @@ func BuildLatest(p Params, opt LatestOptions, randHex func() string) *Config {
 		Inbounds:  buildLatestInbounds(opt),
 		Outbounds: outbounds,
 		Route: RouteConfig{
-			Rules:                 buildRouteRules(opt.IncludePrivateRule),
-			RuleSet:               latestRouteRuleSets(),
+			Rules:                 buildRouteRules(opt.Profile),
+			RuleSet:               latestRouteRuleSets(opt.Profile),
 			Final:                 "代理_469138946ba5fa",
 			AutoDetectInterface:   true,
 			DefaultDomainResolver: "解析ALIDNS_469138946ba5fa",

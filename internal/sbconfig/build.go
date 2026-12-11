@@ -57,8 +57,6 @@ func BuildServerConfig(p ServerParams) *Config {
 		Rules: []DNSRule{
 			{Action: "evaluate", Server: TagHostsDNS},
 			{MatchResponse: true, ResponseRcode: "NOERROR", Action: "respond"},
-			{RuleSet: []string{"geosite-category-ads-all", "megamori"}, Action: "predefined", Rcode: "NXDOMAIN"},
-			{Domain: AdDomains, Action: "predefined", Rcode: "NXDOMAIN"},
 		},
 		Final: TagCloudflareDNS,
 	}
@@ -156,26 +154,18 @@ func BuildServerConfig(p ServerParams) *Config {
 	}
 
 	route := RouteConfig{
-		Rules: []RouteRule{
-			{Protocol: "dns", Action: "hijack-dns"},
-			{Port: 53, Action: "hijack-dns"},
-			{ProcessName: []string{"sing-box.exe", "sing-box", "io.nekohasekai.sfa"}, Outbound: TagProxy},
-			{RuleSet: []string{"geosite-category-ads-all", "megamori"}, Action: "reject"},
-			{Domain: AdDomains, Action: "reject"},
-			{
-				Inbound: []string{
-					InboundHysteria2, InboundTUIC, InboundVLESS, InboundTrojan,
-					InboundAnyTLS, InboundVmessReality, InboundVmessWSTLS, InboundVlessWS,
-				},
-				Action: "sniff",
-			},
-		},
-		RuleSet:               serverRuleSets,
-		Final:                 TagProxy,
-		AutoDetectInterface:   true,
-		DefaultDomainResolver: TagGoogleDNS,
-		DefaultHTTPClient:     TagHTTPDefault,
-	}
+        Rules: []RouteRule{
+            {Inbound: []string{
+                InboundHysteria2, InboundTUIC, InboundVLESS, InboundTrojan,
+                InboundAnyTLS, InboundVmessReality, InboundVmessWSTLS, InboundVlessWS,
+            }, Action: "sniff"},
+            {Protocol: "dns", Action: "hijack-dns"},
+        },
+        Final:                 TagProxy,
+        AutoDetectInterface:   true,
+        DefaultDomainResolver: TagGoogleDNS,
+        DefaultHTTPClient:     TagHTTPDefault,
+    }
 
 	return &Config{
 		Log:         LogConfig{Level: "info", Timestamp: true},
