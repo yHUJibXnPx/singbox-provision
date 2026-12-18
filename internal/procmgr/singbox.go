@@ -36,6 +36,7 @@ func StartSingBox(p SingBoxParams) (*Started, error) {
 	}
 	args := []string{"-D", p.ConfigDir, "-c", p.ConfigPath, "run"}
 
+	stopOld(p.BinaryPath)
 	first, err := startDetached(p.BinaryPath, args, p.LogPath)
 	if err != nil {
 		return nil, err

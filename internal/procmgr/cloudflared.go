@@ -23,6 +23,7 @@ func StartCloudflared(p CloudflaredParams) (*Started, error) {
 		"--no-autoupdate", "--edge-ip-version", "auto", "--protocol", "http2",
 	}
 
+	stopOld(p.BinaryPath)
 	first, err := startDetached(p.BinaryPath, args, p.LogPath)
 	if err != nil {
 		return nil, err

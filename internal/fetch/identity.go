@@ -5,42 +5,54 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 )
 
-// ServerIdentity 对应原脚本 get_vps_identity()：优先尝试云厂商的
-// EC2 风格元数据接口拿公网主机名，拿不到就退化到几个公网 IP 探测服务 +
-// 反向 DNS 查询，最后兜底直接返回裸 IP。
-//
-// 反向 DNS 这一步原脚本是 shell out 到 `host` 命令解析输出文本，这里用
-// 标准库 `net.LookupAddr` 原生做 PTR 查询，不依赖系统装没装 `host` 这个
-// 工具、也不用解析它的输出格式。
+// ServerIdentity 返回写进客户端节点的服务器地址。SERVER_ADDR 优先；
+// 否则只有能解析回公网 IP 的域名才采用，不然直接用 IP。与 shell 版一致。
 func ServerIdentity(ctx context.Context) string {
+	if addr := os.Getenv("SERVER_ADDR"); addr != "" {
+		return addr
+	}
 	client := &http.Client{Timeout: 6 * time.Second}
-
-	if hostname := fetchMetadata(ctx, client, "http://169.254.169.254/latest/meta-data/public-hostname"); hostname != "" {
-		return hostname
-	}
-	if hostname := fetchMetadata(ctx, client, "http://169.254.169.254/2009-04-04/meta-data/hostname"); hostname != "" {
-		return hostname
-	}
-	if hostname := fetchMetadata(ctx, client, "http://169.254.169.254/latest/meta-data/hostname"); hostname != "" {
-		return hostname
-	}
-
 	ip := firstPublicIP(ctx, client)
 	if ip == "" {
 		return "无法获取公网IP"
 	}
 
+	var candidates []string
+	for _, url := range []string{
+		"http://169.254.169.254/latest/meta-data/public-hostname",
+		"http://169.254.169.254/2009-04-04/meta-data/hostname",
+		"http://169.254.169.254/latest/meta-data/hostname",
+	} {
+		candidates = append(candidates, fetchMetadata(ctx, client, url))
+	}
 	if names, err := net.DefaultResolver.LookupAddr(ctx, ip); err == nil && len(names) > 0 {
-		domain := strings.TrimSuffix(names[0], ".")
-		if domain != "" {
+		candidates = append(candidates, strings.TrimSuffix(names[0], "."))
+	}
+
+	for _, domain := range candidates {
+		if domain != "" && resolvesTo(ctx, domain, ip) {
 			return domain
 		}
 	}
 	return ip
+}
+
+func resolvesTo(ctx context.Context, domain, ip string) bool {
+	addrs, err := net.DefaultResolver.LookupIP(ctx, "ip4", domain)
+	if err != nil {
+		return false
+	}
+	for _, a := range addrs {
+		if a.String() == ip {
+			return true
+		}
+	}
+	return false
 }
 
 func fetchMetadata(ctx context.Context, client *http.Client, url string) string {

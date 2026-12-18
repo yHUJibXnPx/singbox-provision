@@ -15,6 +15,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"singboxprovision/internal/certgen"
@@ -40,6 +41,7 @@ type options struct {
 	serverCFNAT          string
 	portCFNAT            int
 	cloudflaredProxyIP   string
+	serverAddr           string
 	cloudflaredProxyPort int
 
 	skipCloudflared bool
@@ -53,14 +55,22 @@ func parseFlags() options {
 	flag.StringVar(&o.singBoxChannel, "singbox-channel", envOr("SING_BOX_CHANNEL", "testing"), "stable 或 testing")
 	flag.StringVar(&o.singBoxVersion, "singbox-version", os.Getenv("SING_BOX_VERSION"), "显式指定版本，跳过自动探测")
 	flag.StringVar(&o.fingerprintType, "fingerprint", envOr("FINGERPRINT_TYPE", "firefox"), "uTLS 指纹类型")
-	flag.StringVar(&o.serverCFNAT, "cfnat-server", "", "可选：CF 节点 NAT 转发目标地址，留空则不生成 *-NAT 节点")
-	flag.IntVar(&o.portCFNAT, "cfnat-port", 0, "可选：CF 节点 NAT 转发目标端口")
-	flag.StringVar(&o.cloudflaredProxyIP, "cf-proxyip", "", "可选：额外的 Cloudflare ProxyIP 域名")
-	flag.IntVar(&o.cloudflaredProxyPort, "cf-proxyip-port", 443, "上面那个 ProxyIP 的端口")
+	flag.StringVar(&o.serverAddr, "server-addr", os.Getenv("SERVER_ADDR"), "写进客户端节点的服务器地址（IP 或域名），留空则自动探测")
+	flag.StringVar(&o.serverCFNAT, "cfnat-server", envOr("SERVER_CFNAT", "127.0.0.1"), "可选：CF 节点 NAT 转发目标地址，留空则不生成 *-NAT 节点")
+	flag.IntVar(&o.portCFNAT, "cfnat-port", envOrInt("PORT_CFNAT", 1234), "可选：CF 节点 NAT 转发目标端口")
+	flag.StringVar(&o.cloudflaredProxyIP, "cf-proxyip", envOr("CLOUDFLARED_PROXYIP", "cloudflare.182682.xyz"), "可选：额外的 Cloudflare ProxyIP 域名")
+	flag.IntVar(&o.cloudflaredProxyPort, "cf-proxyip-port", envOrInt("CLOUDFLARED_PROXYIP_PORT", 443), "上面那个 ProxyIP 的端口")
 	flag.BoolVar(&o.skipCloudflared, "skip-cloudflared", false, "不启动 cloudflared 隧道（CF 节点仍会生成那 8 个不依赖隧道的字面 IP 节点）")
 	flag.BoolVar(&o.skipFirewall, "skip-firewall", false, "跳过 ufw 防火墙放行")
 	flag.Parse()
 	return o
+}
+
+func envOrInt(key string, fallback int) int {
+	if v, err := strconv.Atoi(os.Getenv(key)); err == nil {
+		return v
+	}
+	return fallback
 }
 
 func envOr(key, fallback string) string {
@@ -112,7 +122,10 @@ func main() {
 	log.Printf("  cloudflared -> %s", cloudflaredPath)
 
 	step("4/12", "探测服务器公网身份 + Reality 伪装域名")
-	serverIP := fetch.ServerIdentity(ctx)
+	serverIP := o.serverAddr
+	if serverIP == "" {
+		serverIP = fetch.ServerIdentity(ctx)
+	}
 	log.Printf("  服务器身份: %s", serverIP)
 	bestDomain, latency, usedFallback := netprobe.PickHandshakeDomain(ctx)
 	if usedFallback {
@@ -151,7 +164,7 @@ func main() {
 		UUIDVmessWSTLS: rv.uuidVmessWSTLS, UUIDVlessWS: rv.uuidVlessWS,
 		PasswordHysteria2: rv.passwordHysteria2, PasswordTUIC: rv.passwordTUIC,
 		PasswordTrojan: rv.passwordTrojan, PasswordAnyTLS: rv.passwordAnyTLS,
-		HY2ObfsType: "salamander", HY2ObfsPassword: rv.hy2ObfsPassword,
+		HY2ObfsType: envOr("HY2_OBFS_TYPE", "salamander"), HY2ObfsPassword: envOr("HY2_OBFS_PASSWORD", rv.hy2ObfsPassword),
 		PaddingScheme:  rv.paddingScheme,
 		PathVmessWSTLS: "/" + rv.pathVmessWSTLS, PathVLESSWS: "/" + rv.pathVlessWS,
 		CertLines: certLines, KeyLines: keyLines,
@@ -207,7 +220,7 @@ func main() {
 		PortVLESS: ports.VLESS, PortTrojan: ports.Trojan, PortAnyTLS: ports.AnyTLS,
 		PortVmessReality: ports.VmessReality, PortVmessWSTLS: ports.VmessWSTLS, PortVlessWS: ports.VlessWS,
 		PortHysteria2: ports.Hysteria2, PortTUIC: ports.TUIC,
-		HY2ObfsType: "salamander", HY2ObfsPassword: rv.hy2ObfsPassword, CertLines: certLines,
+		HY2ObfsType: envOr("HY2_OBFS_TYPE", "salamander"), HY2ObfsPassword: envOr("HY2_OBFS_PASSWORD", rv.hy2ObfsPassword), CertLines: certLines,
 		PathVmessWSTLS: "/" + rv.pathVmessWSTLS, PathVLESSWS: "/" + rv.pathVlessWS,
 		RegionTag: o.regionTag, Tags: tags, CF: cf,
 	}
@@ -231,8 +244,10 @@ func main() {
 
 	allLinks, cfEntries := buildAllLinks(clientParams, cfOutboundsOf(latestCfg))
 	subContent, subBase64 := links.Subscription(allLinks)
-	must(os.WriteFile(filepath.Join(o.workDir, "subscription.txt"), []byte(subContent), 0o644))
-	must(os.WriteFile(filepath.Join(o.workDir, "subscription_base64.txt"), []byte(subBase64), 0o644))
+	must(os.WriteFile(filepath.Join(o.workDir, "subscription.txt"), []byte(subContent), 0o600))
+	must(os.Chmod(filepath.Join(o.workDir, "subscription.txt"), 0o600))
+	must(os.WriteFile(filepath.Join(o.workDir, "subscription_base64.txt"), []byte(subBase64), 0o600))
+	must(os.Chmod(filepath.Join(o.workDir, "subscription_base64.txt"), 0o600))
 	log.Printf("  生成了 %d 条节点链接（8 个直连协议 + %d 个 CF 节点）", len(allLinks), len(cfEntries))
 
 	step("12/12", "生成 result.txt / 放行防火墙端口")
@@ -243,7 +258,7 @@ func main() {
 		UUIDVmessWSTLS: rv.uuidVmessWSTLS, UUIDVlessWS: rv.uuidVlessWS,
 		PasswordHysteria2: rv.passwordHysteria2, PasswordTUIC: rv.passwordTUIC,
 		PasswordTrojan: rv.passwordTrojan, PasswordAnyTLS: rv.passwordAnyTLS,
-		HY2ObfsType: "salamander", HY2ObfsPassword: rv.hy2ObfsPassword,
+		HY2ObfsType: envOr("HY2_OBFS_TYPE", "salamander"), HY2ObfsPassword: envOr("HY2_OBFS_PASSWORD", rv.hy2ObfsPassword),
 		BestDomain: bestDomain, CloudflaredDomain: cf.Domain,
 		CloudflaredProxyIP: o.cloudflaredProxyIP, CloudflaredProxyIPPort: o.cloudflaredProxyPort,
 		ServerCFNAT: o.serverCFNAT, PortCFNAT: o.portCFNAT,
@@ -258,7 +273,8 @@ func main() {
 		CFEntries: cfEntries, SubscriptionBase64: subBase64[:len(subBase64)-1],
 		WorkDir: o.workDir,
 	})
-	must(os.WriteFile(filepath.Join(o.workDir, "result.txt"), []byte(resultTxt), 0o644))
+	must(os.WriteFile(filepath.Join(o.workDir, "result.txt"), []byte(resultTxt), 0o600))
+	must(os.Chmod(filepath.Join(o.workDir, "result.txt"), 0o600))
 
 	if o.skipFirewall {
 		log.Printf("  已跳过防火墙放行（--skip-firewall）")
